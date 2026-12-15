@@ -1,0 +1,35 @@
+# Quy trình phát hành IIS
+
+## Xác định đích và kiểm tra trước
+
+- Lấy tên môi trường, máy Windows, tên site, đường dẫn application trong IIS, app pool, URL kiểm tra, physical path hiện tại, thư mục staging và thư mục backup từ người vận hành hoặc cấu hình đã được duyệt. Xác định database MySQL và dịch vụ khác có thể ghi vào đó. Đọc thông tin kết nối qua cơ chế bí mật của môi trường.
+- Kiểm tra đúng site/application, binding và danh tính app pool trên máy đích. Ghi trạng thái pool/site và kiểm tra app pool có dùng chung hay không trước khi chọn cách dừng hoặc recycle. Kiểm tra ASP.NET Core Hosting Bundle cho .NET 10, quyền chỉnh cấu hình IIS, quyền staging, quyền đọc/chạy của app pool và quyền ghi vào các thư mục runtime. Kiểm tra dung lượng staging/backup và khả năng đăng nhập MySQL bằng tài khoản vận hành. [Hướng dẫn IIS của Microsoft](https://learn.microsoft.com/en-us/aspnet/core/tutorials/publish-to-iis?view=aspnetcore-10.0)
+- Với site đã chạy, ghi kết quả truy cập trang gốc và `GET /api/system/status` trước thay đổi. Xác định cửa sổ bảo trì khi cần dừng lưu lượng hoặc tác vụ ghi. Khi dùng IIS application dưới một path con, xác minh URL frontend, tài nguyên và API theo cấu hình hiện có trước khi chuyển, vì ứng dụng hiện phục vụ API tại `/api`.
+
+## Chuẩn bị gói và schema
+
+- Giữ workspace ổn định khi chạy helper. Rà `source.txt` và diff nguồn, kể cả file mới. Nếu Git có sẵn, so lại `git status --short --untracked-files=all` và diff trước khi dùng gói nếu workspace đã thay đổi trong lúc chuẩn bị. Với workspace thiếu `.git`, ghi nguồn workspace và phạm vi nội dung đã kiểm tra. Tạo gói mới nếu đầu vào đã đổi.
+- Kiểm tra `PersonalTool.Api.dll`, `web.config`, `wwwroot/index.html` và các tài nguyên mà trang tham chiếu. Rà cấu hình trong gói trước khi chuyển. Đặt cấu hình riêng máy đích, gồm `ConnectionStrings__MySql`, qua cơ chế của môi trường để tiến trình IIS nhận được sau khi khởi động lại. Xác định tệp cấu hình, quyền thư mục và dữ liệu runtime cần bảo toàn qua lần đổi physical path.
+- Từ thư mục gốc chạy `dotnet tool restore` và `dotnet ef migrations has-pending-model-changes --project backend/PersonalTool.Api`. So lịch sử migration trong nguồn với `__EFMigrationsHistory` của database đúng đích. Nếu cần nâng schema, sinh SQL bằng `dotnet ef migrations script <from> <to> --project backend/PersonalTool.Api --output <staged-sql-path>`, dùng `0` cho database mới chưa áp dụng migration. Đặt SQL ngoài `publish/`. Rà thay đổi dữ liệu và DDL, thử nâng cấp và khôi phục trên database riêng phù hợp, rồi xác định bản ứng dụng cũ có chạy được trên schema mới hay không. Nếu lịch sử thiếu, lệch hoặc database đã có schema nhưng thiếu bảng lịch sử, xác minh trạng thái thực tế trước khi chọn mốc. [Áp dụng migration EF Core](https://learn.microsoft.com/en-us/ef/core/managing-schemas/migrations/applying?tabs=dotnet-core-cli)
+
+## Chuyển bản trong cửa sổ bảo trì
+
+1. Staging riêng một thư mục mới ngoài physical path đang phục vụ. Sao chép nội dung `publish/`, kiểm tra file sau khi chuyển, đặt ACL và xác minh cấu hình runtime. Ghi physical path cũ, site/application, binding và pool. Lưu cấu hình IIS theo cơ chế sao lưu hiện có và giữ nguyên thư mục bản cũ để chuyển lại. Nếu đây là lần đầu, chuẩn bị site/application đã được duyệt với binding và app pool đã chọn trước khi mở lưu lượng.
+2. Tạm dừng lưu lượng và các nguồn ghi liên quan theo cửa sổ đã chốt. Có thể đặt `app_offline.htm` ở physical path của ứng dụng ASP.NET Core hiện tại và chờ tiến trình nhả khóa file, hoặc dừng pool dành riêng cho ứng dụng. Với app pool dùng chung, xác định ảnh hưởng đến ứng dụng khác trước khi tác động pool. Sao lưu database và các tệp runtime liên quan trong cùng mốc dừng ghi, kiểm tra kết quả và đường dẫn khôi phục. Rà mốc migration ngay trước khi chạy SQL đã duyệt. Dừng luồng chuyển bản nếu migration lỗi, ghi phần đã chạy và kiểm tra schema thực tế trước khi thử lại hoặc khôi phục.
+3. Trong IIS Manager chọn đúng site hoặc application, mở **Basic Settings**, đặt **Physical path** tới thư mục staging đã kiểm tra. Khởi động lại ứng dụng, bật pool nếu đã dừng và kiểm tra ứng dụng qua binding đã chốt trước khi mở lại lưu lượng. Ghi cả physical path cũ lẫn mới.
+4. Tải trang gốc và tài nguyên CSS/JS từ URL đã chốt, kiểm tra đúng bản mới. Gọi `GET /api/system/status`, xác nhận HTTP 200 và `database: connected`, đối chiếu lại lịch sử migration và kiểm tra luồng đọc/ghi đã được cho phép nếu có. Endpoint trạng thái kiểm tra kết nối, còn schema được xác nhận qua lịch sử migration và luồng nghiệp vụ có liên quan.
+
+## Khôi phục khi kiểm tra thất bại
+
+- Giữ trạng thái bảo trì, ghi lỗi và kiểm tra liệu schema hoặc dữ liệu đã thay đổi. Nếu schema hiện tại tương thích bản cũ và dữ liệu phù hợp, đưa **Physical path** về thư mục cũ, khôi phục cấu hình của bản cũ nếu cần, gỡ `app_offline.htm` do lần triển khai này tạo và khởi động ứng dụng.
+- Nếu schema không tương thích hoặc migration dở dang, đánh giá dữ liệu phát sinh sau điểm backup. Theo phương án khôi phục và quyền đã chốt, phục hồi database cùng tệp runtime ở cùng mốc hoặc áp dụng cách phục hồi migration đã thử. Xác minh lịch sử schema và dữ liệu trước khi chạy bản cũ. Với lần triển khai đầu tiên, đưa site/application mới về trạng thái trước khi mở lưu lượng và xử lý database theo phương án đã duyệt.
+- Kiểm tra lại giao diện, tài nguyên, API trạng thái, schema và luồng được phép trước khi mở lại lưu lượng. Ghi rõ kết quả phục hồi và phần cần người vận hành xử lý nếu chưa thể xác minh.
+
+## Tái hiện kiểm chứng local
+
+1. Chạy helper chuẩn bị gói, kiểm tra `source.txt` và các file trong `publish/`. Khi thử nhánh lỗi của helper, dùng repo Git riêng và lệnh npm giả trả mã 37. Kiểm tra helper ghi HEAD, file sửa, file mới và không tạo gói staging.
+2. Khởi tạo MySQL 8.4 thử với datadir mới trong thư mục theo lượt chạy, chỉ bind `127.0.0.1` trên cổng riêng. Đối chiếu `SELECT @@datadir` với thư mục thử trước khi tạo schema hay áp dụng SQL. Truyền chuỗi kết nối thử cho EF Core để nạp provider ngay cả khi chỉ kiểm tra model. Sinh SQL từ mốc `0` đến `20261205084823_InitialSchema` để tái hiện OPS-001, rồi áp dụng lên schema thử trống.
+3. Tạo bảng thử `ops001_fixture` và chèn giá trị `17`. Dùng `mysqldump --single-transaction` để xuất schema thử rồi nạp vào schema thử khác. Đối chiếu migration trong `__EFMigrationsHistory` và giá trị `17` sau khi nạp.
+4. Chạy `dotnet PersonalTool.Api.dll --urls http://127.0.0.1:<cong-thu>` từ thư mục publish thử với chuỗi kết nối thử. Kiểm tra trang gốc, JS, CSS và `GET /api/system/status` đều trả 200. API cần trả `database: connected`. Sau khi dừng đúng MySQL thử, gọi lại endpoint và xác nhận 503. Dừng host thử và khôi phục biến môi trường của phiên.
+
+Khi rà soát để dọn đầu ra cũ, đối chiếu cổng và PID MySQL với dịch vụ Windows, rồi kiểm tra datadir của fixture. Dùng `appcmd list vdir` trên máy IIS để đối chiếu physical path với thư mục publish. Nếu phiên thiếu quyền đọc cấu hình IIS, giữ gói publish tại chỗ. Giữ bản sao phục hồi cùng đường dẫn đã ghi. [Kết quả OPS-001](../../../../docs/tasks/OPS-001.md)

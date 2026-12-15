@@ -1,0 +1,9 @@
+.vs/
+.local/
+**/bin/
+**/obj/
+frontend/node_modules/
+frontend/dist/
+/docs/mockups/ui-foundation/*/dist/
+.env
+.env.*
