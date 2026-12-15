@@ -8,7 +8,7 @@
 | BASE-001 | Thiết lập frontend, backend và migration theo stack đã chốt | Hoàn tất | Build, publish và migration MySQL 8.4.13 đã qua kiểm tra. [Kết quả](tasks/BASE-001.md) |
 | OPS-001 | Tạo skill `update-env` cho Windows IIS | Hoàn tất | Skill hợp lệ. Build, publish, kiểm tra HTTP và khôi phục MySQL thử trên loopback đã qua. [Kết quả](tasks/OPS-001.md) |
 | OPS-002 | Rà soát và dọn đầu ra kiểm chứng local | Hoàn tất | Đã ghi cách tái hiện và chuyển 19 mục sang khu vực chờ xóa. [Kiểm chứng và bàn giao](tasks/OPS-002.md) |
-| OPS-003 | Đưa dự án vào Git | Đang làm | Đã cấu hình `origin` và chuẩn bị 79 tệp cho commit đầu tiên. [Phạm vi và kiểm chứng](tasks/OPS-003.md) |
+| OPS-003 | Đưa dự án vào Git | Hoàn tất | Commit đầu tiên `6a8b451` gồm 79 tệp. Đã đẩy `main` và đối chiếu với `origin/main`. [Phạm vi và kiểm chứng](tasks/OPS-003.md) |
 | UI-001 | Áp dụng Material Design 3 và Material Web cho web app | Hoàn tất | Build, publish local và kiểm tra Chrome các trạng thái hệ thống, bàn phím và giao diện 320 px đã qua. [Đặc tả và kiểm chứng](tasks/UI-001.md) |
 
 | UI-002 | Mockup Personal Hub theo Workspace → Organization → Module | Chờ thông tin | v06 dùng cỡ chữ bằng 80% v05 và độ đậm 550. Đã build và kiểm chứng trên Chrome ở ba độ rộng. Chờ người dùng nghiệm thu. [Đặc tả và kiểm chứng](mockups/ui-foundation/v06/README.md) |
